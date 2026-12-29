@@ -1050,3 +1050,29 @@ fn test_fold_after_long_line_is_flushed(
         .succeeds()
         .stdout_is_bytes(expected);
 }
+
+#[test]
+fn test_space_break_with_overlong_remainder_in_non_ascii_text() {
+    // The carriage return resets the column, so the text kept after the break
+    // at the space can already fill the line.
+    for (input, expected) in [
+        ("b \r\u{e8}a", "b\n \n\r\u{e8}\na"),
+        ("b \r\u{e8}\u{e8}", "b\n \n\r\u{e8}\n\u{e8}"),
+        ("b \rca\u{e8}", "b\n \n\rc\na\n\u{e8}"),
+    ] {
+        new_ucmd!()
+            .args(&["-c", "-s", "-w1"])
+            .pipe_in(input)
+            .succeeds()
+            .stdout_is(expected);
+    }
+}
+
+#[test]
+fn test_combining_character_after_ascii_run() {
+    new_ucmd!()
+        .arg("-w3")
+        .pipe_in("abce\u{301}fgh\u{301}i")
+        .succeeds()
+        .stdout_is("abc\ne\u{301}fg\nh\u{301}i");
+}

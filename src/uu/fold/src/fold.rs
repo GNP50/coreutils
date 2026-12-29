@@ -586,7 +586,26 @@ fn process_utf8_chars<W: Write>(line: &str, ctx: &mut FoldContext<'_, W>) -> URe
     let line_bytes = line.as_bytes();
     let mut iter = line.char_indices().peekable();
 
-    while let Some((byte_idx, ch)) = iter.next() {
+    while let Some(&(run_start, _)) = iter.peek() {
+        // Add runs of printable ASCII at once. The last character of a run is
+        // left to the code below when a non-ASCII one follows, because that
+        // may be a combining character that belongs with it.
+        let rest = &line_bytes[run_start..];
+        let mut run = rest
+            .iter()
+            .position(|b| !matches!(b, b' '..=b'~'))
+            .unwrap_or(rest.len());
+        if rest.get(run).is_some_and(|b| !b.is_ascii()) {
+            run = run.saturating_sub(1);
+        }
+        if run > 0 {
+            push_ascii_segment(&rest[..run], ctx)?;
+            iter.nth(run - 1);
+        }
+
+        let Some((byte_idx, ch)) = iter.next() else {
+            break;
+        };
         if ch == '\n' {
             *ctx.last_space = None;
             emit_output(ctx)?;
@@ -622,7 +641,7 @@ fn process_utf8_chars<W: Write>(line: &str, ctx: &mut FoldContext<'_, W>) -> URe
             continue;
         }
 
-        if *ctx.col_count >= ctx.width {
+        while *ctx.col_count >= ctx.width {
             emit_output(ctx)?;
         }
 
